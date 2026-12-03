@@ -159,10 +159,9 @@
   //     A reading of ≤ 1% / ≥ 99% is now a bound: the centre moves only if our own projection is less lopsided than 1%.
   //     Any move is also capped at 2 SD of the rest of the game (the basketball model's rule).
   // (2) A plain normal almost never lets the rest of a game be scoreless (u40.5 with 40 scored and 1:15 left was 12%).
-  //     Scores come one at a time, ~PTS_PER_SCORE points each, so P(no more scoring) = exp(−scores per game × f). The
-  //     other draws are the games where someone scores: centre and total scaled by 1/(1 − q0), SD by 1/√(1 − q0), so
-  //     the means and the margin's spread stay as before. A tied game skips (2) (no more scoring = overtime).
-  const PTS_PER_SCORE = 5.3;   // NFL: ~44 points from ~8.3 scoring plays (TDs with the kick + field goals)
+  //     So live games get q0 = P(no more scoring), from the measured table in (6) below. The other draws are the games
+  //     where someone scores: centre and total scaled by 1/(1 − q0), SD by 1/√(1 − q0), so the means and the margin's
+  //     spread stay as before. A tied game skips (2) (no more scoring = overtime).
   // (4) ESPN's 0% / 100% is a blowout bound only when it points at the team already ahead (audit 11/20/2026 F1).
   //     Pointing at the trailing team (or in a tie) it is the strongest real reading there is (the trailer is about
   //     to score the winner), so it is matched like any other reading. A value that isn't a probability = missing (F4).
@@ -175,7 +174,23 @@
     if (wp <= 0.01) return pBase > 0.01 ? 0.01 : null;
     return pBase < 0.99 ? 0.99 : null;
   }
-  const noScoreP = (mu_t, f, curM) => (curM === 0 ? 0 : Math.exp(-(mu_t / PTS_PER_SCORE) * f));
+  // (6) P(no more scoring), measured on nflverse play-by-play 2019-2024 (1,675 games; audit 11/20/2026 F3, Fix B
+  //     12/3/2026; script Analysis/live_core_checks/q0_table.py): by seconds left and lead size (one score = |margin|
+  //     ≤ 8, else two+), straight lines between the measured points, 1 at 0:00, raised to mu_t / 44 so a high-total
+  //     game has fewer scoreless endings. The 11/15 Poisson exp(−(mu_t / 5.3) × f) matched two-score games inside 2:00
+  //     but ran ~20 pts high in one-score games (0.84 vs 0.65 at 1:15, 0.50 vs 0.28 at 5:00) and 4× high at halftime.
+  //     CFB uses the same table (no CFB play-by-play cached; its higher mu_t lowers q0 through the power).
+  const Q0_SEC = [0, 40, 75, 120, 300, 600, 900, 1350, 1800, 2700];
+  const Q0_ONE = [1, 0.746, 0.649, 0.544, 0.283, 0.110, 0.043, 0.009, 0.004, 0];
+  const Q0_TWO = [1, 0.905, 0.823, 0.702, 0.372, 0.147, 0.062, 0.014, 0.003, 0];
+  function noScoreP(mu_t, f, curM) {
+    if (curM === 0) return 0;
+    const sec = f * 3600, tbl = Math.abs(curM) <= 8 ? Q0_ONE : Q0_TWO, L = Q0_SEC.length - 1;
+    if (sec >= Q0_SEC[L]) return 0;
+    let i = 1; while (i < L && Q0_SEC[i] < sec) i++;
+    const w = (sec - Q0_SEC[i - 1]) / (Q0_SEC[i] - Q0_SEC[i - 1]), p = tbl[i - 1] + w * (tbl[i] - tbl[i - 1]);
+    return Math.pow(clamp(p, 0, 0.999), (mu_t > 0 ? mu_t : 44) / 44);
+  }
   // (3) ESPN's real win % is matched (ship-check 11/20/2026). Every q0 draw goes to the current leader and q0 depends
   //     only on the clock, and the centre could move only 2 SD (~1 point in the last minute), so a close game late
   //     (home up 2, 1:15 left, ESPN home 15% because the other team is driving) showed the leader at 85% whatever ESPN
