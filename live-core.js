@@ -174,21 +174,63 @@
     if (wp <= 0.01) return pBase > 0.01 ? 0.01 : null;
     return pBase < 0.99 ? 0.99 : null;
   }
-  // (6) P(no more scoring), measured on nflverse play-by-play 2019-2024 (1,675 games; audit 11/20/2026 F3, Fix B
-  //     12/3/2026; script Analysis/live_core_checks/q0_table.py): by seconds left and lead size (one score = |margin|
-  //     ≤ 8, else two+), straight lines between the measured points, 1 at 0:00, raised to mu_t / 44 so a high-total
-  //     game has fewer scoreless endings. The 11/15 Poisson exp(−(mu_t / 5.3) × f) matched two-score games inside 2:00
-  //     but ran ~20 pts high in one-score games (0.84 vs 0.65 at 1:15, 0.50 vs 0.28 at 5:00) and 4× high at halftime.
+  // (6) P(no more scoring), measured on nflverse play-by-play (audit 11/20/2026 F3; Fix B 12/3/2026; Fix B2 12/4/2026,
+  //     REVIEW-fixB-2026-12-03.md; table printed by `python3 -I Analysis/live_core_checks/q0_table.py --b2`, seasons
+  //     2016-2024, 2,476 games, 2025-26 kept out for the back-test). Keyed by seconds left × lead group (1-3, 4-8, 9-16,
+  //     17+) × the LEADER's win % (ESPN's here, nflverse's in the data), straight lines between the measured points and
+  //     between win-% anchors (flat outside them), 1 at 0:00, 0 from 45:00, raised to mu_t / 44 so a high-total game has
+  //     fewer scoreless endings. Why the win %: Fix B's table was the average of "leader has the ball" and "trailer is
+  //     driving", and (3) can only cut q0, never raise it, so a leader kneeling with 1:15 left got 0.66 (real 0.91).
+  //     1-3 and 4-8 differ only below the leader's 80%. No ESPN % = the group's average row (`all`).
+  //     Leads 7-9 (Q0_SEAM, open point 1 of the review): a straight-line blend of the 4-8 group (as at lead 6) and the
+  //     9-16 group (as at lead 10), so a field goal from 6 to 9 doesn't jump the share at the same ESPN % (steps of
+  //     ~0.11 at 1:15 / 97%, was one 0.44 jump). Back-tested 12/4: [6, 10] beat [7, 10], [7, 11], [6, 11] and no blend.
+  //     A leader in control (99%+) is ~0.85 in both groups, so kneeling up 7 is unaffected. The 11/15 Poisson
+  //     exp(−(mu_t / 5.3) × f) ran ~20 pts high in one-score games before 2:00 and 4× high at halftime.
   //     CFB uses the same table (no CFB play-by-play cached; its higher mu_t lowers q0 through the power).
   const Q0_SEC = [0, 40, 75, 120, 300, 600, 900, 1350, 1800, 2700];
-  const Q0_ONE = [1, 0.746, 0.649, 0.544, 0.283, 0.110, 0.043, 0.009, 0.004, 0];
-  const Q0_TWO = [1, 0.905, 0.823, 0.702, 0.372, 0.147, 0.062, 0.014, 0.003, 0];
-  function noScoreP(mu_t, f, curM) {
+  const Q0_B2 = [
+    { max: 3, W: [0.5, 0.7, 0.875, 0.97],
+      P: [[1, 0.265, 0.254, 0.257, 0.115, 0.079, 0.032, 0.0, 0.002, 0],
+          [1, 0.563, 0.538, 0.438, 0.279, 0.077, 0.005, 0.005, 0.002, 0],
+          [1, 0.788, 0.69, 0.608, 0.313, 0.123, 0.056, 0.016, 0.002, 0],
+          [1, 0.93, 0.848, 0.711, 0.313, 0.123, 0.056, 0.016, 0.002, 0]],
+      all: [1, 0.661, 0.57, 0.443, 0.199, 0.072, 0.017, 0.002, 0.002, 0] },
+    { max: 8, W: [0.5, 0.7, 0.875, 0.97],
+      P: [[1, 0.301, 0.289, 0.277, 0.129, 0.081, 0.023, 0.0, 0.002, 0],
+          [1, 0.624, 0.586, 0.575, 0.333, 0.158, 0.075, 0.01, 0.002, 0],
+          [1, 0.788, 0.69, 0.608, 0.313, 0.123, 0.056, 0.016, 0.002, 0],
+          [1, 0.93, 0.848, 0.711, 0.313, 0.123, 0.056, 0.016, 0.002, 0]],
+      all: [1, 0.826, 0.716, 0.612, 0.323, 0.136, 0.061, 0.011, 0.002, 0] },
+    { max: 16, W: [0.92, 0.97, 0.995],
+      P: [[1, 0.3, 0.405, 0.409, 0.173, 0.05, 0.022, 0.009, 0.003, 0],
+          [1, 0.3, 0.405, 0.409, 0.313, 0.12, 0.06, 0.012, 0.003, 0],
+          [1, 0.907, 0.857, 0.733, 0.308, 0.12, 0.06, 0.012, 0.003, 0]],
+      all: [1, 0.854, 0.766, 0.634, 0.274, 0.086, 0.035, 0.01, 0.003, 0] },
+    { max: 999, W: [0.995],
+      P: [[1, 0.944, 0.875, 0.781, 0.501, 0.218, 0.091, 0.018, 0.005, 0]],
+      all: [1, 0.944, 0.875, 0.781, 0.501, 0.218, 0.091, 0.018, 0.005, 0] }];
+  const Q0_SEAM = [6, 10];
+  function q0Row(lead, i, u, w) {                   // one lead group's value at clock segment i (fraction u), leader's win % w
+    const g = Q0_B2.find((x) => lead <= x.max), at = (r) => r[i - 1] + u * (r[i] - r[i - 1]);
+    if (w == null) return at(g.all);
+    const W = g.W, n = W.length - 1;
+    if (w <= W[0]) return at(g.P[0]);
+    if (w >= W[n]) return at(g.P[n]);
+    let j = 1; while (W[j] < w) j++;
+    const v = (w - W[j - 1]) / (W[j] - W[j - 1]);
+    return at(g.P[j - 1]) + v * (at(g.P[j]) - at(g.P[j - 1]));
+  }
+  function noScoreP(mu_t, f, curM, wp) {
     if (curM === 0) return 0;
-    const sec = f * 3600, tbl = Math.abs(curM) <= 8 ? Q0_ONE : Q0_TWO, L = Q0_SEC.length - 1;
+    const sec = f * 3600, L = Q0_SEC.length - 1, lead = Math.abs(curM);
     if (sec >= Q0_SEC[L]) return 0;
     let i = 1; while (i < L && Q0_SEC[i] < sec) i++;
-    const w = (sec - Q0_SEC[i - 1]) / (Q0_SEC[i] - Q0_SEC[i - 1]), p = tbl[i - 1] + w * (tbl[i] - tbl[i - 1]);
+    const u = (sec - Q0_SEC[i - 1]) / (Q0_SEC[i] - Q0_SEC[i - 1]);
+    const ok = wp != null && wp !== "" && Number.isFinite(Number(wp)) && Number(wp) >= 0 && Number(wp) <= 1;   // as wpTarget
+    const w = ok ? (curM > 0 ? Number(wp) : 1 - Number(wp)) : null;                                           // the LEADER's
+    const [a, b] = Q0_SEAM, v = clamp((lead - a) / (b - a), 0, 1);
+    const p = v <= 0 || v >= 1 ? q0Row(lead, i, u, w) : (1 - v) * q0Row(a, i, u, w) + v * q0Row(b, i, u, w);
     return Math.pow(clamp(p, 0, 0.999), (mu_t > 0 ? mu_t : 44) / 44);
   }
   // (3) ESPN's real win % is matched (ship-check 11/20/2026). Every q0 draw goes to the current leader and q0 depends
@@ -219,7 +261,7 @@
     if (!hit) {
       // (2) q0 = no more scoring; k scales the rest of the game so means match. (3) q0 shrinks if ESPN's % needs it.
       const sdOf = (q) => fit.sd_m * Math.sqrt(f / (1 - q)), muOf = (q) => curM + fit.mu_m * f / (1 - q);
-      let q0 = pre ? 0 : noScoreP(fit.mu_t, f, curM), t = null, real = false;
+      let q0 = pre ? 0 : noScoreP(fit.mu_t, f, curM, live.wp), t = null, real = false;
       if (!pre) {
         t = wpTarget(live.wp, (curM > 0 ? q0 : 0) + (1 - q0) * v6Probs(muOf(q0), sdOf(q0), null, wexp)[0], curM);
         real = realWp(t, live.wp, curM);
@@ -292,7 +334,7 @@
     const f = pre ? 1 : clamp((Number(live.secLeft) || 0) / 3600, 0.003, 1);
     // See simNFL (2), (3) and (4): q0 = no more scoring, shrunk when ESPN's win % couldn't be reached otherwise.
     const sdOf = (q) => fit.sd_m * Math.sqrt(f / (1 - q)), muOf = (q) => fit.mu_m * f / (1 - q);
-    let q0 = pre ? 0 : noScoreP(fit.mu_t, f, curM), t = null, real = false;
+    let q0 = pre ? 0 : noScoreP(fit.mu_t, f, curM, live.wp), t = null, real = false;
     if (!pre) {
       t = wpTarget(live.wp, (curM > 0 ? q0 : 0) + (1 - q0) * ncdf((curM + muOf(q0)) / sdOf(q0)), curM);
       real = realWp(t, live.wp, curM);
