@@ -182,25 +182,29 @@
   //     fewer scoreless endings. Why the win %: Fix B's table was the average of "leader has the ball" and "trailer is
   //     driving", and (3) can only cut q0, never raise it, so a leader kneeling with 1:15 left got 0.66 (real 0.91).
   //     1-3 and 4-8 differ only below the leader's 80%. No ESPN % = the group's average row (`all`).
-  //     Leads 7-9 (Q0_SEAM, open point 1 of the review): a straight-line blend of the 4-8 group (as at lead 6) and the
-  //     9-16 group (as at lead 10), so a field goal from 6 to 9 doesn't jump the share at the same ESPN % (steps of
-  //     ~0.11 at 1:15 / 97%, was one 0.44 jump). Back-tested 12/4: [6, 10] beat [7, 10], [7, 11], [6, 11] and no blend.
-  //     A leader in control (99%+) is ~0.85 in both groups, so kneeling up 7 is unaffected. The 11/15 Poisson
+  //     The leader's 99%+ (kneeling, running out the clock) is its own band in 1-3 / 4-8 (1:15: .92 vs .81 at 95-99%).
+  //     Leads 8-10 (Q0_SEAM, open point 1 of the review): a straight-line blend of the 4-8 group (as at lead 7) and the
+  //     9-16 group (as at lead 11), so a field goal from 6 to 9 doesn't jump the share at the same ESPN % (steps of
+  //     ~0.1 at 1:15 / 97%, was one 0.44 jump). Back-tested 12/4 (FIXB2-BUILD-2026-12-04.md): [7, 11] + the 99%+
+  //     band beat the live model on every late "leader in control" slice; [6, 10] scored 0.3 better on all Q4 states
+  //     but was worse than live there. A touchdown lead (7) stays pure one-score. The 11/15 Poisson
   //     exp(−(mu_t / 5.3) × f) ran ~20 pts high in one-score games before 2:00 and 4× high at halftime.
   //     CFB uses the same table (no CFB play-by-play cached; its higher mu_t lowers q0 through the power).
   const Q0_SEC = [0, 40, 75, 120, 300, 600, 900, 1350, 1800, 2700];
   const Q0_B2 = [
-    { max: 3, W: [0.5, 0.7, 0.875, 0.97],
+    { max: 3, W: [0.5, 0.7, 0.875, 0.97, 0.995],
       P: [[1, 0.265, 0.254, 0.257, 0.115, 0.079, 0.032, 0.0, 0.002, 0],
           [1, 0.563, 0.538, 0.438, 0.279, 0.077, 0.005, 0.005, 0.002, 0],
           [1, 0.788, 0.69, 0.608, 0.313, 0.123, 0.056, 0.016, 0.002, 0],
-          [1, 0.93, 0.848, 0.711, 0.313, 0.123, 0.056, 0.016, 0.002, 0]],
+          [1, 0.911, 0.806, 0.701, 0.313, 0.123, 0.056, 0.016, 0.002, 0],
+          [1, 0.947, 0.921, 0.701, 0.313, 0.123, 0.056, 0.016, 0.002, 0]],
       all: [1, 0.661, 0.57, 0.443, 0.199, 0.072, 0.017, 0.002, 0.002, 0] },
-    { max: 8, W: [0.5, 0.7, 0.875, 0.97],
+    { max: 8, W: [0.5, 0.7, 0.875, 0.97, 0.995],
       P: [[1, 0.301, 0.289, 0.277, 0.129, 0.081, 0.023, 0.0, 0.002, 0],
           [1, 0.624, 0.586, 0.575, 0.333, 0.158, 0.075, 0.01, 0.002, 0],
           [1, 0.788, 0.69, 0.608, 0.313, 0.123, 0.056, 0.016, 0.002, 0],
-          [1, 0.93, 0.848, 0.711, 0.313, 0.123, 0.056, 0.016, 0.002, 0]],
+          [1, 0.911, 0.806, 0.701, 0.313, 0.123, 0.056, 0.016, 0.002, 0],
+          [1, 0.947, 0.921, 0.701, 0.313, 0.123, 0.056, 0.016, 0.002, 0]],
       all: [1, 0.826, 0.716, 0.612, 0.323, 0.136, 0.061, 0.011, 0.002, 0] },
     { max: 16, W: [0.92, 0.97, 0.995],
       P: [[1, 0.3, 0.405, 0.409, 0.173, 0.05, 0.022, 0.009, 0.003, 0],
@@ -210,7 +214,7 @@
     { max: 999, W: [0.995],
       P: [[1, 0.944, 0.875, 0.781, 0.501, 0.218, 0.091, 0.018, 0.005, 0]],
       all: [1, 0.944, 0.875, 0.781, 0.501, 0.218, 0.091, 0.018, 0.005, 0] }];
-  const Q0_SEAM = [6, 10];
+  const Q0_SEAM = [7, 11];
   function q0Row(lead, i, u, w) {                   // one lead group's value at clock segment i (fraction u), leader's win % w
     const g = Q0_B2.find((x) => lead <= x.max), at = (r) => r[i - 1] + u * (r[i] - r[i - 1]);
     if (w == null) return at(g.all);
